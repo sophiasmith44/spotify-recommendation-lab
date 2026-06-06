@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spotify Recommender — MIS 432</title>
+<style>
+  /* ── Base: Spotify dark theme ── */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #121212;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    min-height: 100vh;
+  }
+
+  /* ── Layout: two-column on wide screens ── */
+  .app-shell {
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    grid-template-rows: auto 1fr;
+    min-height: 100vh;
+  }
+  header {
+    grid-column: 1 / -1;
+    background: #000;
+    padding: 18px 28px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    border-bottom: 1px solid #282828;
+  }
+  .logo { color: #1DB954; font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }
+  .subtitle { color: #b3b3b3; font-size: 13px; }
+
+  /* ── Song catalog (left panel) ── */
+  .catalog {
+    padding: 24px 28px;
+    overflow-y: auto;
+  }
+  .section-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: #b3b3b3;
+    margin-bottom: 16px;
+  }
+  .song-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    margin-bottom: 6px;
+    background: #181818;
+    border: 1px solid #282828;
+    transition: background 0.15s;
+  }
+  .song-card:hover { background: #242424; }
+
+  /* Genre color dot */
+  .genre-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .dot-Pop       { background: #1DB954; }
+  .dot-Hip-Hop   { background: #E91429; }
+  .dot-Indie     { background: #F59B23; }
+  .dot-Indie-Pop { background: #F59B23; }
+  .dot-Pop-Rock  { background: #509BF5; }
+  .dot-RnB       { background: #C060A1; }
+
+  .song-info { flex: 1; min-width: 0; }
+  .song-name { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .song-meta { font-size: 12px; color: #b3b3b3; margin-top: 2px; }
+
+  /* Engagement buttons */
+  .btn-group { display: flex; gap: 6px; flex-shrink: 0; }
+  .eng-btn {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 20px;
+    border: 1px solid #404040;
+    background: transparent;
+    color: #b3b3b3;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.3px;
+  }
+  .eng-btn:hover { border-color: #fff; color: #fff; }
+  .eng-btn.active-skip   { background: #E91429; border-color: #E91429; color: #fff; }
+  .eng-btn.active-play   { background: #509BF5; border-color: #509BF5; color: #fff; }
+  .eng-btn.active-replay { background: #1DB954; border-color: #1DB954; color: #000; }
+
+  /* ── Right panel ── */
+  .right-panel {
+    background: #0a0a0a;
+    border-left: 1px solid #282828;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Recommendations */
+  .recs-section {
+    padding: 20px;
+    flex-shrink: 0;
+  }
+  .rec-empty {
+    font-size: 13px;
+    color: #535353;
+    padding: 12px 0;
+    line-height: 1.6;
+  }
+  .rec-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid #1a1a1a;
+  }
+  .rec-rank {
+    font-size: 11px;
+    color: #1DB954;
+    font-weight: 700;
+    width: 16px;
+    flex-shrink: 0;
+  }
+  .rec-info { flex: 1; min-width: 0; }
+  .rec-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rec-meta { font-size: 11px; color: #b3b3b3; margin-top: 1px; }
+  .rec-score {
+    font-size: 12px;
+    font-weight: 700;
+    color: #1DB954;
+    flex-shrink: 0;
+  }
+
+  /* Similar users */
+  .similar-section {
+    padding: 0 20px 16px;
+    flex-shrink: 0;
+  }
+  .similar-chip {
+    display: inline-block;
+    font-size: 11px;
+    background: #1a2e1a;
+    color: #1DB954;
+    border-radius: 20px;
+    padding: 3px 10px;
+    margin: 3px 3px 0 0;
+    border: 1px solid #1DB954;
+  }
+
+  /* Similarity bar */
+  .sim-bar-wrap { margin-top: 10px; }
+  .sim-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+  .sim-label { font-size: 11px; color: #b3b3b3; width: 60px; flex-shrink: 0; }
+  .sim-track { flex: 1; background: #282828; border-radius: 4px; height: 4px; }
+  .sim-fill { background: #1DB954; height: 4px; border-radius: 4px; transition: width 0.4s; }
+  .sim-val { font-size: 11px; color: #b3b3b3; width: 32px; text-align: right; flex-shrink: 0; }
+
+  /* Signal log */
+  .log-section {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 20px 20px;
+    border-top: 1px solid #282828;
+  }
+  .log-entry {
+    font-size: 11px;
+    color: #535353;
+    padding: 4px 0;
+    border-bottom: 1px solid #1a1a1a;
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+  }
+  .log-time { color: #404040; flex-shrink: 0; }
+  .log-action { font-weight: 600; flex-shrink: 0; }
+  .log-skip   { color: #E91429; }
+  .log-play   { color: #509BF5; }
+  .log-replay { color: #1DB954; }
+
+  /* Stats bar */
+  .stats-bar {
+    display: flex;
+    gap: 0;
+    padding: 10px 20px;
+    background: #111;
+    border-top: 1px solid #282828;
+    border-bottom: 1px solid #282828;
+    flex-shrink: 0;
+  }
+  .stat { flex: 1; text-align: center; }
+  .stat-val { font-size: 18px; font-weight: 700; color: #fff; }
+  .stat-skip-val { color: #E91429; }
+  .stat-play-val { color: #509BF5; }
+  .stat-replay-val { color: #1DB954; }
+  .stat-lbl { font-size: 10px; color: #535353; text-transform: uppercase; letter-spacing: 1px; margin-top: 2px; }
+
+  @media (max-width: 700px) {
+    .app-shell { grid-template-columns: 1fr; grid-template-rows: auto auto auto; }
+    .right-panel { border-left: none; border-top: 1px solid #282828; max-height: 500px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+
+  <!-- ═══════════════════════════════════════════════
+       HEADER
+       Displays the app title and course context.
+  ═══════════════════════════════════════════════ -->
+  <header>
+    <div class="logo">&#9679; Spotify Recommender</div>
+    <div class="subtitle">MIS 432 · Collaborative Filtering Demo · Western Washington University</div>
+  </header>
+
+  <!-- ═══════════════════════════════════════════════
+       LEFT PANEL: SONG CATALOG
+       Each song card has three buttons:
+         Skip  → records engagement score 0.1
+         Play  → records engagement score 0.5
+         Replay → records engagement score 0.9
+       When a button is clicked, it:
+         1. Highlights the active button
+         2. Adds the signal to the data log
+         3. Re-runs the recommendation engine
+  ═══════════════════════════════════════════════ -->
+  <main class="catalog">
+    <div class="section-title">Song Catalog — Rate Each Track</div>
+    <div id="catalog-list"></div>
+  </main>
+
+  <!-- ═══════════════════════════════════════════════
+       RIGHT PANEL: LIVE RECOMMENDATIONS + LOG
+       Three sections stacked vertically:
+         1. Top 5 recommendations (updates in real time)
+         2. Most similar reference users
+         3. Signal log — every click is recorded here
+  ═══════════════════════════════════════════════ -->
+  <aside class="right-panel">
+
+    <!-- Live recommendation output -->
+    <div class="recs-section">
+      <div class="section-title" style="margin-bottom:10px;">&#9654; Recommendations for You</div>
+      <div id="recs-output">
+        <p class="rec-empty">Rate at least 3 songs to see personalized recommendations.</p>
+      </div>
+    </div>
+
+    <!-- Similar users display -->
+    <div class="similar-section" id="similar-section" style="display:none;">
+      <div class="section-title" style="margin-bottom:8px;">Similar Listeners</div>
+      <div id="similar-output"></div>
+    </div>
+
+    <!-- Engagement stats bar -->
+    <div class="stats-bar">
+      <div class="stat"><div class="stat-val stat-skip-val" id="stat-skip">0</div><div class="stat-lbl">Skipped</div></div>
+      <div class="stat"><div class="stat-val stat-play-val" id="stat-play">0</div><div class="stat-lbl">Played</div></div>
+      <div class="stat"><div class="stat-val stat-replay-val" id="stat-replay">0</div><div class="stat-lbl">Replayed</div></div>
+      <div class="stat"><div class="stat-val" id="stat-total">0</div><div class="stat-lbl">Total</div></div>
+    </div>
+
+    <!-- Live signal log -->
+    <div class="log-section">
+      <div class="section-title" style="padding-top:14px; margin-bottom:8px;">&#9679; Live Signal Log</div>
+      <div id="signal-log"><div style="font-size:12px;color:#535353;">Signals will appear here as you interact...</div></div>
+    </div>
+
+  </aside>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+// DATA: SONG CATALOG
+// All 15 songs with their metadata. The genre-dot class maps each
+// genre to a color so the user can visually see genre groupings.
+// ═══════════════════════════════════════════════════════════════════
+const SONGS = [
+  { name: "Blinding Lights",     artist: "The Weeknd",                     genre: "Pop",      dot: "Pop"      },
+  { name: "HUMBLE.",             artist: "Kendrick Lamar",                 genre: "Hip-Hop",  dot: "Hip-Hop"  },
+  { name: "Levitating",          artist: "Dua Lipa",                       genre: "Pop",      dot: "Pop"      },
+  { name: "bad guy",             artist: "Billie Eilish",                  genre: "Indie Pop",dot: "Indie-Pop"},
+  { name: "God's Plan",          artist: "Drake",                          genre: "Hip-Hop",  dot: "Hip-Hop"  },
+  { name: "As It Was",           artist: "Harry Styles",                   genre: "Pop",      dot: "Pop"      },
+  { name: "MONTERO",             artist: "Lil Nas X",                      genre: "Hip-Hop",  dot: "Hip-Hop"  },
+  { name: "drivers license",     artist: "Olivia Rodrigo",                 genre: "Pop",      dot: "Pop"      },
+  { name: "Watermelon Sugar",    artist: "Harry Styles",                   genre: "Pop",      dot: "Pop"      },
+  { name: "Peaches",             artist: "Justin Bieber",                  genre: "R&B",      dot: "RnB"      },
+  { name: "Industry Baby",       artist: "Lil Nas X",                      genre: "Hip-Hop",  dot: "Hip-Hop"  },
+  { name: "good 4 u",            artist: "Olivia Rodrigo",                 genre: "Pop Rock", dot: "Pop-Rock" },
+  { name: "Leave The Door Open", artist: "Bruno Mars",                     genre: "R&B",      dot: "RnB"      },
+  { name: "STAY",                artist: "The Kid LAROI & Justin Bieber",  genre: "Pop",      dot: "Pop"      },
+  { name: "Heat Waves",          artist: "Glass Animals",                  genre: "Indie",    dot: "Indie"    },
+];
+
+// ═══════════════════════════════════════════════════════════════════
+// DATA: PRE-DEFINED REFERENCE USERS
+// These 9 users are the "training data" for the recommendation engine.
+// Each user has engagement scores (0.1 / 0.5 / 0.9) for all 15 songs.
+// The collaborative filter compares the current user's scores to each
+// of these users to find who is most similar.
+// ═══════════════════════════════════════════════════════════════════
+const REFERENCE_USERS = {
+  user_01: {"As It Was":0.9,"Blinding Lights":0.9,"God's Plan":0.1,"HUMBLE.":0.1,"Heat Waves":0.5,"Industry Baby":0.1,"Leave The Door Open":0.1,"Levitating":0.9,"MONTERO":0.5,"Peaches":0.1,"STAY":0.9,"Watermelon Sugar":0.9,"bad guy":0.1,"drivers license":0.9,"good 4 u":0.5},
+  user_02: {"As It Was":0.5,"Blinding Lights":0.9,"God's Plan":0.1,"HUMBLE.":0.1,"Heat Waves":0.5,"Industry Baby":0.1,"Leave The Door Open":0.1,"Levitating":0.9,"MONTERO":0.1,"Peaches":0.9,"STAY":0.5,"Watermelon Sugar":0.9,"bad guy":0.5,"drivers license":0.9,"good 4 u":0.1},
+  user_03: {"As It Was":0.1,"Blinding Lights":0.1,"God's Plan":0.9,"HUMBLE.":0.9,"Heat Waves":0.1,"Industry Baby":0.9,"Leave The Door Open":0.1,"Levitating":0.1,"MONTERO":0.5,"Peaches":0.5,"STAY":0.1,"Watermelon Sugar":0.5,"bad guy":0.9,"drivers license":0.1,"good 4 u":0.1},
+  user_04: {"As It Was":0.5,"Blinding Lights":0.1,"God's Plan":0.9,"HUMBLE.":0.9,"Heat Waves":0.5,"Industry Baby":0.9,"Leave The Door Open":0.1,"Levitating":0.1,"MONTERO":0.9,"Peaches":0.1,"STAY":0.1,"Watermelon Sugar":0.9,"bad guy":0.5,"drivers license":0.1,"good 4 u":0.1},
+  user_05: {"As It Was":0.9,"Blinding Lights":0.9,"God's Plan":0.9,"HUMBLE.":0.5,"Heat Waves":0.5,"Industry Baby":0.1,"Leave The Door Open":0.5,"Levitating":0.5,"MONTERO":0.1,"Peaches":0.9,"STAY":0.5,"Watermelon Sugar":0.5,"bad guy":0.5,"drivers license":0.1,"good 4 u":0.5},
+  user_06: {"As It Was":0.9,"Blinding Lights":0.9,"God's Plan":0.1,"HUMBLE.":0.5,"Heat Waves":0.1,"Industry Baby":0.1,"Leave The Door Open":0.9,"Levitating":0.9,"MONTERO":0.1,"Peaches":0.9,"STAY":0.9,"Watermelon Sugar":0.5,"bad guy":0.1,"drivers license":0.9,"good 4 u":0.9},
+  user_07: {"As It Was":0.5,"Blinding Lights":0.1,"God's Plan":0.1,"HUMBLE.":0.5,"Heat Waves":0.9,"Industry Baby":0.1,"Leave The Door Open":0.1,"Levitating":0.9,"MONTERO":0.9,"Peaches":0.5,"STAY":0.5,"Watermelon Sugar":0.9,"bad guy":0.9,"drivers license":0.5,"good 4 u":0.5},
+  user_08: {"As It Was":0.5,"Blinding Lights":0.9,"God's Plan":0.9,"HUMBLE.":0.1,"Heat Waves":0.1,"Industry Baby":0.9,"Leave The Door Open":0.5,"Levitating":0.9,"MONTERO":0.1,"Peaches":0.9,"STAY":0.9,"Watermelon Sugar":0.9,"bad guy":0.5,"drivers license":0.9,"good 4 u":0.9},
+  user_09: {"As It Was":0.5,"Blinding Lights":0.9,"God's Plan":0.9,"HUMBLE.":0.9,"Heat Waves":0.1,"Industry Baby":0.9,"Leave The Door Open":0.5,"Levitating":0.9,"MONTERO":0.9,"Peaches":0.5,"STAY":0.9,"Watermelon Sugar":0.9,"bad guy":0.1,"drivers license":0.9,"good 4 u":0.1},
+};
+
+// ═══════════════════════════════════════════════════════════════════
+// STATE: CURRENT USER'S ENGAGEMENT SCORES
+// This object is empty at first. Every time the user clicks Skip,
+// Play, or Replay, we add or update that song's score here.
+// This is the "implicit signal collection" happening in real time.
+// ═══════════════════════════════════════════════════════════════════
+const currentUser = {};  // { "Blinding Lights": 0.9, ... }
+
+// ═══════════════════════════════════════════════════════════════════
+// MATH: COSINE SIMILARITY
+// Given two users' score vectors, this function returns a number
+// between 0 and 1 measuring how alike their listening patterns are.
+//
+// Intuition: imagine each user's scores as an arrow pointing through
+// 15-dimensional space (one dimension per song). Cosine similarity
+// measures the angle between those two arrows.
+// - Score of 1.0 = arrows point in identical direction = same taste
+// - Score of 0.0 = arrows point in completely different directions
+//
+// We only compare songs that BOTH users have rated (score > 0),
+// which is the standard approach when data is sparse.
+// ═══════════════════════════════════════════════════════════════════
+function cosineSimilarity(vecA, vecB, songNames) {
+  let dot = 0, magA = 0, magB = 0;
+  for (const song of songNames) {
+    const a = vecA[song] || 0;
+    const b = vecB[song] || 0;
+    dot  += a * b;
+    magA += a * a;
+    magB += b * b;
+  }
+  if (magA === 0 || magB === 0) return 0;
+  return dot / (Math.sqrt(magA) * Math.sqrt(magB));
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// ENGINE: COLLABORATIVE FILTERING
+// This is the core recommendation algorithm. It runs every time the
+// user rates a song. Here's what it does step by step:
+//
+//  Step 1: Build a full vector for the current user (0 for unrated songs)
+//  Step 2: Compare the current user to each of the 9 reference users
+//          using cosine similarity
+//  Step 3: Find the 3 most similar reference users
+//  Step 4: For each song the current user HASN'T rated, compute a
+//          predicted score = weighted average of similar users' scores,
+//          weighted by how similar each user is
+//  Step 5: Sort by predicted score, return top 5
+// ═══════════════════════════════════════════════════════════════════
+function runCollaborativeFilter() {
+  const songNames = SONGS.map(s => s.name);
+  const rated = Object.keys(currentUser);
+  if (rated.length < 3) return null;
+
+  // Step 2: compute similarity to all reference users
+  const similarities = Object.entries(REFERENCE_USERS).map(([uid, scores]) => ({
+    uid,
+    sim: cosineSimilarity(currentUser, scores, songNames)
+  }));
+
+  // Step 3: sort and keep top 3 most similar
+  similarities.sort((a, b) => b.sim - a.sim);
+  const top3 = similarities.slice(0, 3);
+
+  // Step 4: predict scores for unheard songs
+  const unheard = songNames.filter(s => !currentUser[s]);
+  const predictions = [];
+
+  for (const song of unheard) {
+    let weightedSum = 0, totalWeight = 0;
+    for (const { uid, sim } of top3) {
+      const score = REFERENCE_USERS[uid][song] || 0;
+      if (score > 0) {
+        weightedSum  += sim * score;
+        totalWeight  += sim;
+      }
+    }
+    if (totalWeight > 0) {
+      predictions.push({ song, score: weightedSum / totalWeight });
+    }
+  }
+
+  // Step 5: sort by predicted score descending
+  predictions.sort((a, b) => b.score - a.score);
+
+  return { top5: predictions.slice(0, 5), top3 };
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// UI: RENDER RECOMMENDATIONS
+// Takes the output of the collaborative filter and displays it in
+// the right panel. Also shows which reference users are most similar
+// and draws a visual similarity bar for each.
+// ═══════════════════════════════════════════════════════════════════
+function renderRecommendations() {
+  const result = runCollaborativeFilter();
+  const recsEl = document.getElementById('recs-output');
+  const simEl  = document.getElementById('similar-output');
+  const simSec = document.getElementById('similar-section');
+
+  if (!result) {
+    recsEl.innerHTML = '<p class="rec-empty">Rate at least 3 songs to see personalized recommendations.</p>';
+    simSec.style.display = 'none';
+    return;
+  }
+
+  const { top5, top3 } = result;
+
+  // Render recommendation cards
+  if (top5.length === 0) {
+    recsEl.innerHTML = '<p class="rec-empty">Rate more songs to unlock recommendations.</p>';
+  } else {
+    recsEl.innerHTML = top5.map((rec, i) => {
+      const meta = SONGS.find(s => s.name === rec.song);
+      return `
+        <div class="rec-card">
+          <div class="rec-rank">#${i+1}</div>
+          <div class="rec-info">
+            <div class="rec-name">${rec.song}</div>
+            <div class="rec-meta">${meta.artist} · ${meta.genre}</div>
+          </div>
+          <div class="rec-score">${rec.score.toFixed(2)}</div>
+        </div>`;
+    }).join('');
+  }
+
+  // Render similar users with similarity bars
+  simSec.style.display = 'block';
+  simEl.innerHTML = `
+    <div class="sim-bar-wrap">
+      ${top3.map(u => `
+        <div class="sim-row">
+          <div class="sim-label">${u.uid}</div>
+          <div class="sim-track"><div class="sim-fill" style="width:${Math.round(u.sim*100)}%"></div></div>
+          <div class="sim-val">${u.sim.toFixed(2)}</div>
+        </div>`).join('')}
+    </div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// UI: SIGNAL LOG
+// Every time the user interacts with a song, we log the event here
+// with a timestamp, the action type (skip/play/replay), and the
+// engagement score. This makes the implicit data collection visible —
+// which is the key insight from the MIS 432 lectures.
+// ═══════════════════════════════════════════════════════════════════
+function addLogEntry(songName, action, score) {
+  const log = document.getElementById('signal-log');
+  const now = new Date();
+  const time = now.toTimeString().slice(0,8);
+  const cls  = action === 'Skip' ? 'log-skip' : action === 'Play' ? 'log-play' : 'log-replay';
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  entry.innerHTML = `
+    <span class="log-time">${time}</span>
+    <span class="log-action ${cls}">${action.toUpperCase()}</span>
+    <span>"${songName}" → score: ${score}</span>`;
+  log.insertBefore(entry, log.firstChild);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// UI: STATS BAR
+// Counts how many songs the user has skipped, played, and replayed.
+// Updates live after every interaction.
+// ═══════════════════════════════════════════════════════════════════
+function updateStats() {
+  const vals  = Object.values(currentUser);
+  const skips   = vals.filter(v => v === 0.1).length;
+  const plays   = vals.filter(v => v === 0.5).length;
+  const replays = vals.filter(v => v === 0.9).length;
+  document.getElementById('stat-skip').textContent   = skips;
+  document.getElementById('stat-play').textContent   = plays;
+  document.getElementById('stat-replay').textContent = replays;
+  document.getElementById('stat-total').textContent  = vals.length;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// UI: HANDLE BUTTON CLICKS
+// When the user clicks a Skip, Play, or Replay button:
+//  1. Record the engagement score in currentUser
+//  2. Update button highlight states for that song card
+//  3. Add an entry to the signal log
+//  4. Update the stats bar
+//  5. Re-run the recommendation engine and re-render
+// ═══════════════════════════════════════════════════════════════════
+function handleEngagement(songName, action, score, clickedBtn, btnGroup) {
+  currentUser[songName] = score;
+
+  // Update button highlight: remove all active classes, add the right one
+  btnGroup.querySelectorAll('.eng-btn').forEach(b => {
+    b.classList.remove('active-skip','active-play','active-replay');
+  });
+  clickedBtn.classList.add(`active-${action}`);
+
+  addLogEntry(songName, action.charAt(0).toUpperCase()+action.slice(1), score);
+  updateStats();
+  renderRecommendations();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// UI: BUILD THE SONG CATALOG
+// Loops through all 15 songs and creates a card for each one with
+// Skip, Play, and Replay buttons. Attaches click handlers to each.
+// ═══════════════════════════════════════════════════════════════════
+function buildCatalog() {
+  const container = document.getElementById('catalog-list');
+  container.innerHTML = SONGS.map(song => `
+    <div class="song-card" id="card-${song.name.replace(/\s+/g,'-').replace(/[^a-zA-Z0-9-]/g,'_')}">
+      <div class="genre-dot dot-${song.dot}"></div>
+      <div class="song-info">
+        <div class="song-name">${song.name}</div>
+        <div class="song-meta">${song.artist} &middot; ${song.genre}</div>
+      </div>
+      <div class="btn-group" data-song="${song.name}">
+        <button class="eng-btn" data-action="skip"   data-score="0.1">Skip</button>
+        <button class="eng-btn" data-action="play"   data-score="0.5">Play</button>
+        <button class="eng-btn" data-action="replay" data-score="0.9">Replay</button>
+      </div>
+    </div>`).join('');
+
+  // Attach one event listener to the catalog container (event delegation)
+  // This is more efficient than attaching 45 individual listeners (15 songs × 3 buttons)
+  container.addEventListener('click', e => {
+    const btn = e.target.closest('.eng-btn');
+    if (!btn) return;
+    const group    = btn.closest('.btn-group');
+    const songName = group.dataset.song;
+    const action   = btn.dataset.action;
+    const score    = parseFloat(btn.dataset.score);
+    handleEngagement(songName, action, score, btn, group);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// INIT: START THE APP
+// Builds the catalog when the page loads. Everything else is
+// event-driven from user interaction.
+// ═══════════════════════════════════════════════════════════════════
+buildCatalog();
+</script>
+</body>
+</html>
